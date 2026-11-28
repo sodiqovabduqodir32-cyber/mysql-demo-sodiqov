@@ -3,26 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MySQL demo</title>
+  <title>Ismingizni qoldiring</title>
   <style>
     body { font-family: system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 0 16px; }
     input { padding: 8px; width: 60%; }
     button { padding: 8px 14px; }
     li { margin: 6px 0; }
     small { color: #666; }
+    #status { min-height: 1.2em; }
+    .ok { color: #1a7f37; }
+    .error { color: #c62828; }
   </style>
 </head>
 <body>
   <h1>Ismingizni qoldiring</h1>
   <input id="name" placeholder="Ism" maxlength="100">
-  <button onclick="add()">Saqlash</button>
+  <button id="save">Saqlash</button>
+  <p id="status"></p>
   <ul id="list"></ul>
 
 <script>
 const API = "/.netlify/functions/api";
+const statusEl = document.getElementById("status");
+const btn = document.getElementById("save");
+const input = document.getElementById("name");
 
-async function load() {
-  const rows = await (await fetch(API)).json();
+function showStatus(text, isError) {
+  statusEl.textContent = text;
+  statusEl.className = isError ? "error" : "ok";
+}
+
+function render(rows) {
   const ul = document.getElementById("list");
   ul.innerHTML = "";
   rows.forEach(r => {
@@ -35,15 +46,46 @@ async function load() {
   });
 }
 
-async function add() {
-  const input = document.getElementById("name");
-  const name = input.value.trim();
-  if (!name) return;
-  await fetch(API, { method: "POST", body: JSON.stringify({ name }) });
-  input.value = "";
-  load();
+async function request(options) {
+  const res = await fetch(API, options);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(data)) {
+    throw new Error((data && data.error) || "Server xatosi");
+  }
+  return data;
 }
 
+async function load() {
+  try {
+    render(await request());
+  } catch (e) {
+    showStatus("Ro'yxatni yuklab bo'lmadi: " + e.message, true);
+  }
+}
+
+async function add() {
+  const name = input.value.trim();
+  if (!name) { showStatus("Iltimos, ism kiriting", true); return; }
+  btn.disabled = true;
+  showStatus("Saqlanmoqda...", false);
+  try {
+    const rows = await request({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    input.value = "";
+    render(rows);
+    showStatus("Saqlandi ✓", false);
+  } catch (e) {
+    showStatus("Saqlanmadi: " + e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+btn.addEventListener("click", add);
+input.addEventListener("keydown", e => { if (e.key === "Enter") add(); });
 load();
 </script>
 </body>
